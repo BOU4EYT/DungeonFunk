@@ -26,6 +26,14 @@ The inventory contains weapons, gear, and stackable healing items. Select a
 slot with the arrow keys, press **Enter** to equip, **Space** to use a
 consumable, or **X** to drop it. Training dummies are target practice.
 
+Hits build a combo multiplier, add score, and trigger punchy hit particles
+and floating score feedback.
+
+Enemies now stalk the arena and deal contact damage; clear each wave to earn
+a bonus and face a faster, tougher next wave.
+
+Every fifth wave is a boss encounter: a high-health Funk Beast joins the rush.
+
 Enter **1525** on the title screen to unlock the dev room. There, **1** spawns a
 weapon, **2** spawns gear, **3** spawns a medkit, **4** spawns a target at the
 mouse, **H** restores health, and **F1** toggles the tool hint panel.
