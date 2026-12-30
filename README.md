@@ -65,6 +65,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 The first build downloads and configures the Android SDK/NDK and takes longer;
 subsequent local builds reuse `.buildozer/`. The APK is written to `bin/`.
+The APK supports Android 7.0 (API 24) and newer.
 The **Android APK** GitHub Actions workflow also builds on pushes affecting the
 game/build configuration and supports manual runs; its APK is available as a
 workflow artifact.
