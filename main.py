@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import random
 from dataclasses import dataclass
 
 import pygame
@@ -27,8 +28,10 @@ class Target:
     health: int = 3
     radius: int = 20
     respawn_timer: float = 0.0
+    hit_flash: float = 0.0
 
     def update(self, dt: float) -> None:
+        self.hit_flash = max(0.0, self.hit_flash - dt)
         if self.health <= 0:
             self.respawn_timer -= dt
             if self.respawn_timer <= 0:
@@ -37,6 +40,7 @@ class Target:
     def hit(self, damage: int) -> None:
         if self.health > 0:
             self.health = max(0, self.health - damage)
+            self.hit_flash = 0.08
             if self.health == 0:
                 self.respawn_timer = 1.2
 
@@ -46,7 +50,8 @@ class Target:
         center = round(self.position.x), round(self.position.y)
         pygame.draw.circle(surface, (12, 16, 25), (center[0], center[1] + 8), 23)
         pygame.draw.circle(surface, (69, 48, 71), center, self.radius + 3)
-        pygame.draw.circle(surface, (218, 112, 145), center, self.radius)
+        body = (255, 188, 180) if self.hit_flash > 0 else (218, 112, 145)
+        pygame.draw.circle(surface, body, center, self.radius)
         pygame.draw.circle(surface, (255, 211, 159), center, 5)
         for pip in range(self.health):
             pygame.draw.circle(
@@ -55,6 +60,124 @@ class Target:
                 (center[0] - 12 + pip * 12, center[1] - 30),
                 3,
             )
+
+
+@dataclass
+class Enemy:
+    position: pygame.Vector2
+    health: int = 3
+    speed: float = 88.0
+    radius: int = 17
+    hit_flash: float = 0.0
+    attack_cooldown: float = 0.0
+    kind: str = "grunt"
+
+    def update(self, dt: float, player: Player, bounds: pygame.Rect) -> None:
+        self.hit_flash = max(0.0, self.hit_flash - dt)
+        self.attack_cooldown = max(0.0, self.attack_cooldown - dt)
+        if self.health <= 0:
+            return
+        direction = player.position - self.position
+        if direction.length_squared() > 0:
+            distance = direction.length()
+            if distance > self.radius + player.RADIUS - 4:
+                self.position += direction.normalize() * self.speed * dt
+        self.position.x = max(
+            bounds.left + self.radius,
+            min(bounds.right - self.radius, self.position.x),
+        )
+        self.position.y = max(
+            bounds.top + self.radius,
+            min(bounds.bottom - self.radius, self.position.y),
+        )
+        if self.position.distance_to(player.position) <= self.radius + player.RADIUS:
+            if self.attack_cooldown <= 0:
+                if player.take_damage():
+                    self.attack_cooldown = 0.8
+
+    def hit(self, damage: int) -> None:
+        if self.health > 0:
+            self.health = max(0, self.health - damage)
+            self.hit_flash = 0.08
+
+    def draw(self, surface: pygame.Surface) -> None:
+        if self.health <= 0:
+            return
+        center = (round(self.position.x), round(self.position.y))
+        if self.kind == "boss":
+            pygame.draw.circle(surface, (12, 16, 25), (center[0], center[1] + 10), 34)
+            pygame.draw.circle(
+                surface,
+                (255, 188, 180) if self.hit_flash > 0 else (255, 211, 108),
+                center,
+                30,
+            )
+            pygame.draw.circle(surface, (91, 54, 92), center, 23)
+            pygame.draw.rect(
+                surface,
+                (255, 211, 108),
+                pygame.Rect(center[0] - 29, center[1] - 43, 58, 5),
+                border_radius=2,
+            )
+            pygame.draw.circle(surface, (255, 245, 210), (center[0] - 9, center[1] - 5), 4)
+            pygame.draw.circle(surface, (255, 245, 210), (center[0] + 9, center[1] - 5), 4)
+            return
+        pygame.draw.circle(surface, (12, 16, 25), (center[0], center[1] + 7), 20)
+        body = (255, 188, 180) if self.hit_flash > 0 else (155, 97, 180)
+        pygame.draw.circle(surface, (51, 35, 67), center, self.radius + 3)
+        pygame.draw.circle(surface, body, center, self.radius)
+        pygame.draw.circle(surface, (255, 211, 159), (center[0] - 6, center[1] - 2), 3)
+        pygame.draw.circle(surface, (255, 211, 159), (center[0] + 6, center[1] - 2), 3)
+        pygame.draw.line(
+            surface,
+            (67, 42, 78),
+            (center[0] - 7, center[1] + 7),
+            (center[0] + 7, center[1] + 7),
+            3,
+        )
+
+
+@dataclass
+class Particle:
+    position: pygame.Vector2
+    velocity: pygame.Vector2
+    lifetime: float
+    color: tuple[int, int, int]
+    radius: float
+
+    def update(self, dt: float) -> None:
+        self.position += self.velocity * dt
+        self.velocity *= 0.94
+        self.lifetime -= dt
+
+    def draw(self, surface: pygame.Surface) -> None:
+        if self.lifetime > 0:
+            radius = max(1, round(self.radius * min(1.0, self.lifetime * 4)))
+            pygame.draw.circle(
+                surface,
+                self.color,
+                (round(self.position.x), round(self.position.y)),
+                radius,
+            )
+
+
+@dataclass
+class FloatingText:
+    position: pygame.Vector2
+    text: str
+    lifetime: float = 0.75
+    color: tuple[int, int, int] = (255, 222, 150)
+
+    def update(self, dt: float) -> None:
+        self.position.y -= 38 * dt
+        self.lifetime -= dt
+
+    def draw(self, surface: pygame.Surface, font: pygame.font.Font) -> None:
+        if self.lifetime > 0:
+            label = font.render(self.text, True, self.color)
+            label.set_alpha(round(255 * min(1.0, self.lifetime * 3)))
+            center = (round(self.position.x), round(self.position.y))
+            surface.blit(label, label.get_rect(center=center))
 
 
 def draw_arena(surface: pygame.Surface) -> None:
@@ -72,6 +195,7 @@ def draw_hud(
     small_font: pygame.font.Font,
     player: Player,
     targets: list[Target],
+    session: "GameSession | None" = None,
 ) -> None:
     panel = pygame.Surface((WIDTH, 78), pygame.SRCALPHA)
     panel.fill((13, 17, 28, 230))
@@ -95,6 +219,21 @@ def draw_hud(
         small_font.render(f"TRAINING DUMMIES  {alive_targets}/{len(targets)}", True, TEXT),
         (WIDTH - 272, 45),
     )
+
+    if session is not None:
+        score_text = small_font.render(f"SCORE {session.score:06d}", True, TEXT)
+        surface.blit(score_text, (WIDTH - score_text.get_width() - 24, 15))
+        if session.combo > 1:
+            combo_color = (255, 211, 108) if session.combo_timer > 0.6 else MUTED
+            combo = font.render(f"x{session.combo} COMBO", True, combo_color)
+            surface.blit(combo, combo.get_rect(topright=(WIDTH - 24, 38)))
+        alive_enemies = sum(enemy.health > 0 for enemy in session.enemies)
+        wave_text = small_font.render(
+            f"WAVE {session.wave}   ENEMIES {alive_enemies}",
+            True,
+            TEXT,
+        )
+        surface.blit(wave_text, wave_text.get_rect(midtop=(WIDTH // 2, 15)))
 
     help_text = "WASD move   MOUSE aim   HOLD LMB fire   SHIFT dash"
     surface.blit(small_font.render(help_text, True, MUTED), (24, HEIGHT - 31))
@@ -137,6 +276,118 @@ class GameSession:
             Target(pygame.Vector2(690, 440)),
             Target(pygame.Vector2(285, 455)),
         ]
+        self.enemies: list[Enemy] = []
+        self.wave = 1
+        self.wave_pending = 0.0
+        self.wave_banner_timer = 2.5
+        self.spawn_wave()
+        self.particles: list[Particle] = []
+        self.floating_texts: list[FloatingText] = []
+        self.score = 0
+        self.combo = 1
+        self.combo_timer = 0.0
+        self.kills = 0
+
+    def spawn_wave(self) -> None:
+        is_boss_wave = self.wave % 5 == 0
+        count = 2 + self.wave
+        self.enemies.clear()
+        if is_boss_wave:
+            position = pygame.Vector2(WIDTH - 150, HEIGHT // 2)
+            self.enemies.append(
+                Enemy(
+                    position,
+                    health=18 + self.wave,
+                    speed=64,
+                    radius=30,
+                    kind="boss",
+                )
+            )
+        for index in range(count):
+            side = index % 4
+            if side == 0:
+                position = pygame.Vector2(random.randint(70, 230), random.randint(110, 560))
+            elif side == 1:
+                position = pygame.Vector2(random.randint(730, 890), random.randint(110, 560))
+            elif side == 2:
+                position = pygame.Vector2(random.randint(100, 860), random.randint(110, 170))
+            else:
+                position = pygame.Vector2(random.randint(100, 860), random.randint(520, 590))
+            health = 3 + min(3, self.wave // 3)
+            speed = 78 + min(55, self.wave * 4)
+            self.enemies.append(Enemy(position, health=health, speed=speed))
+        self.wave_banner_timer = 2.5
+
+    def update_waves(self, dt: float) -> None:
+        if self.wave_banner_timer > 0:
+            self.wave_banner_timer = max(0.0, self.wave_banner_timer - dt)
+        alive_enemies = [enemy for enemy in self.enemies if enemy.health > 0]
+        if not alive_enemies:
+            if self.wave_pending <= 0:
+                self.wave_pending = 2.0
+                bonus = 1000 * self.wave
+                self.score += bonus
+                self.floating_texts.append(
+                    FloatingText(
+                        pygame.Vector2(WIDTH // 2, 190),
+                        f"WAVE CLEAR +{bonus}",
+                        1.4,
+                        (108, 225, 203),
+                    )
+                )
+            else:
+                self.wave_pending = max(0.0, self.wave_pending - dt)
+                if self.wave_pending == 0:
+                    self.wave += 1
+                    self.spawn_wave()
+
+    def register_hit(self, target: Target, damage: int) -> None:
+        if self.combo_timer > 0:
+            self.combo = min(9, self.combo + 1)
+        else:
+            self.combo = 1
+        self.combo_timer = 1.8
+        hit_score = damage * 100 * self.combo
+        self.score += hit_score
+        self.floating_texts.append(
+            FloatingText(
+                pygame.Vector2(target.position),
+                f"+{hit_score}",
+                color=(255, 211, 108),
+            )
+        )
+
+        for _ in range(9):
+            speed = random.uniform(55, 175)
+            velocity = pygame.Vector2(
+                random.uniform(-1, 1),
+                random.uniform(-1, 1),
+            )
+            if velocity.length_squared() == 0:
+                velocity = pygame.Vector2(1, 0)
+            velocity.scale_to_length(speed)
+            self.particles.append(
+                Particle(
+                    pygame.Vector2(target.position),
+                    velocity,
+                    random.uniform(0.25, 0.55),
+                    random.choice(((255, 211, 108), (255, 129, 154), (108, 225, 203))),
+                    random.uniform(2.5, 5.5),
+                )
+            )
+
+    def register_destroyed(self, target: Target) -> None:
+        bonus = 500 * self.combo
+        self.score += bonus
+        self.kills += 1
+        self.floating_texts.append(
+            FloatingText(
+                pygame.Vector2(target.position),
+                f"K.O. +{bonus}",
+                1.1,
+                (255, 142, 156),
+            )
+        )
 
 
 def button_rect(index: int, total: int) -> pygame.Rect:
@@ -345,7 +596,7 @@ def draw_dev_tools(
     surface.blit(panel, (WIDTH - 280, 88))
     lines = (
         "DEV ROOM  [F1 hides tools]",
-        "1 weapon   2 gear   3 medkit",
+        "1 weapon   2 gear   3 medkit   5 enemy",
         "4 spawn target at cursor",
         "H heal   Tab inventory",
         message,
@@ -522,18 +773,52 @@ def main() -> None:
                         session.targets.append(Target(pygame.Vector2(x, y)))
                         dev_message = "Target spawned."
                         dev_message_timer = 2.0
+                    elif event.key == pygame.K_5:
+                        x, y = pygame.mouse.get_pos()
+                        x = max(arena.left + 24, min(arena.right - 24, x))
+                        y = max(arena.top + 88, min(arena.bottom - 24, y))
+                        session.enemies.append(
+                            Enemy(pygame.Vector2(x, y), health=3, speed=90)
+                        )
+                        dev_message = "Enemy spawned."
+                        dev_message_timer = 2.0
 
         keys = pygame.key.get_pressed()
         if screen_mode in ("playing", "devroom"):
             session.player.update(
                 dt, movement_input(keys), pygame.mouse.get_pos(), arena
             )
+            session.combo_timer = max(0.0, session.combo_timer - dt)
+            if session.combo_timer == 0:
+                session.combo = 1
+            for particle in session.particles:
+                particle.update(dt)
+            session.particles = [particle for particle in session.particles if particle.lifetime > 0]
+            for floating_text in session.floating_texts:
+                floating_text.update(dt)
+            session.floating_texts = [
+                text for text in session.floating_texts if text.lifetime > 0
+            ]
+            session.update_waves(dt)
             if pygame.mouse.get_pressed()[0] and session.player.alive:
                 bullet = session.player.try_shoot(pygame.mouse.get_pos())
                 if bullet is not None:
                     session.bullets.append(bullet)
             for bullet in session.bullets:
                 bullet.update(dt)
+                for enemy in session.enemies:
+                    if (
+                        enemy.health > 0
+                        and bullet.alive
+                        and bullet.position.distance_to(enemy.position)
+                        <= enemy.radius + bullet.RADIUS
+                    ):
+                        was_alive = enemy.health > 0
+                        enemy.hit(bullet.damage)
+                        session.register_hit(enemy, bullet.damage)
+                        if was_alive and enemy.health == 0:
+                            session.register_destroyed(enemy)
+                        bullet.lifetime = 0
                 for target in session.targets:
                     if (
                         target.health > 0
@@ -541,7 +826,11 @@ def main() -> None:
                         and bullet.position.distance_to(target.position)
                         <= target.radius + bullet.RADIUS
                     ):
+                        was_alive = target.health > 0
                         target.hit(bullet.damage)
+                        session.register_hit(target, bullet.damage)
+                        if was_alive and target.health == 0:
+                            session.register_destroyed(target)
                         bullet.lifetime = 0
             session.bullets = [
                 bullet
@@ -551,14 +840,26 @@ def main() -> None:
             ]
             for target in session.targets:
                 target.update(dt)
+            for enemy in session.enemies:
+                enemy.update(dt, session.player, arena)
 
         draw_arena(screen)
+        if session.wave_banner_timer > 0:
+            banner = font.render(f"WAVE {session.wave}", True, ACCENT)
+            banner.set_alpha(round(255 * min(1.0, session.wave_banner_timer * 2)))
+            screen.blit(banner, banner.get_rect(center=(WIDTH // 2, 112)))
         for target in session.targets:
             target.draw(screen)
+        for enemy in session.enemies:
+            enemy.draw(screen)
         for bullet in session.bullets:
             bullet.draw(screen)
+        for particle in session.particles:
+            particle.draw(screen)
+        for floating_text in session.floating_texts:
+            floating_text.draw(screen, small_font)
         session.player.draw(screen)
-        draw_hud(screen, font, small_font, session.player, session.targets)
+        draw_hud(screen, font, small_font, session.player, session.targets, session)
         if screen_mode == "title":
             buttons = draw_menu(
                 screen, font, small_font, screen_mode, menu_selection, dev_unlocked, code_buffer
