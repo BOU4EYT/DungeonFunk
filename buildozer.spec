@@ -11,10 +11,12 @@ requirements = python3,pygame==2.6.1
 orientation = landscape
 fullscreen = 1
 android.api = 35
-android.minapi = 23
+android.minapi = 24
 android.archs = arm64-v8a
 android.accept_sdk_license = True
 p4a.bootstrap = sdl2
+p4a.branch = v2024.01.21
+p4a.local_recipes = ./scripts/p4a_recipes
 
 [buildozer]
 log_level = 2
