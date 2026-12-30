@@ -58,7 +58,7 @@ sudo apt-get install -y autoconf automake build-essential ccache cmake git \
   libffi-dev libltdl-dev libncurses-dev libssl-dev libtinfo6 libtool \
   openjdk-17-jdk pkg-config zlib1g-dev
 python3.11 -m pip install --user --break-system-packages \
-  buildozer==1.5.0 Cython==0.29.36
+  buildozer==1.5.0 cmake==3.31.6 Cython==0.29.36
 export PATH="$HOME/.local/bin:$PATH"
 ./scripts/build-apk.sh
 ```

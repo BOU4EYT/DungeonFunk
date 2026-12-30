@@ -41,6 +41,7 @@ jobs:
             git libffi-dev libltdl-dev libncurses-dev libssl-dev libtinfo6 \
             libtool pkg-config zlib1g-dev
           python -m pip install --upgrade pip
+          python -m pip install cmake==3.31.6
           python -m pip install -r requirements.txt
       - name: Run unit tests
         env:
