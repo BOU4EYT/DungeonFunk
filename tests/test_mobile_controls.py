@@ -2,7 +2,14 @@ import unittest
 
 import pygame
 
-from mobile_controls import DASH_BUTTON, INVENTORY_BUTTON, PAUSE_BUTTON, MobileControls
+from mobile_controls import (
+    DASH_BUTTON,
+    INVENTORY_BUTTON,
+    PAUSE_BUTTON,
+    RESTART_BUTTON,
+    MobileControls,
+    touch_position,
+)
 
 
 class MobileControlsTests(unittest.TestCase):
@@ -47,6 +54,24 @@ class MobileControlsTests(unittest.TestCase):
             "pause",
         )
         self.assertEqual(self.controls.movement(), pygame.Vector2())
+
+    def test_game_over_touch_returns_a_restart_action(self) -> None:
+        self.assertEqual(
+            self.controls.finger_down(
+                7,
+                RESTART_BUTTON.center,
+                game_over=True,
+            ),
+            "restart",
+        )
+
+    def test_normalized_touch_coordinates_map_to_the_logical_canvas(self) -> None:
+        self.assertEqual(touch_position((0.5, 0.5)), (480, 320))
+        self.assertEqual(touch_position((1.0, 1.0)), (960, 640))
+        self.assertEqual(
+            touch_position((100 / 1280, 0.5), (1280, 720), (960, 640)),
+            (0, 320),
+        )
 
 
 if __name__ == "__main__":

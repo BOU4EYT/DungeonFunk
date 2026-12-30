@@ -4,12 +4,35 @@ from __future__ import annotations
 
 import pygame
 
+from rendering import cached_text
+
 
 WIDTH = 960
 HEIGHT = 640
 DASH_BUTTON = pygame.Rect(WIDTH - 224, HEIGHT - 164, 84, 84)
-PAUSE_BUTTON = pygame.Rect(WIDTH - 92, 12, 72, 48)
-INVENTORY_BUTTON = pygame.Rect(WIDTH - 174, 12, 72, 48)
+PAUSE_BUTTON = pygame.Rect(14, 88, 72, 48)
+INVENTORY_BUTTON = pygame.Rect(96, 88, 72, 48)
+RESTART_BUTTON = pygame.Rect(WIDTH // 2 - 110, HEIGHT // 2 + 56, 220, 56)
+
+
+def touch_position(
+    normalized: tuple[float, float],
+    window_size: tuple[int, int] = (WIDTH, HEIGHT),
+    logical_size: tuple[int, int] = (WIDTH, HEIGHT),
+) -> tuple[int, int]:
+    window_width, window_height = window_size
+    logical_width, logical_height = logical_size
+    scale = min(window_width / logical_width, window_height / logical_height)
+    viewport_width = logical_width * scale
+    viewport_height = logical_height * scale
+    offset_x = (window_width - viewport_width) / 2
+    offset_y = (window_height - viewport_height) / 2
+    x = (normalized[0] * window_width - offset_x) / scale
+    y = (normalized[1] * window_height - offset_y) / scale
+    return (
+        max(0, min(logical_width, round(x))),
+        max(0, min(logical_height, round(y))),
+    )
 
 
 class MobileControls:
@@ -20,9 +43,18 @@ class MobileControls:
         self.move_finger: int | None = None
         self.aim_finger: int | None = None
         self.move_origin = pygame.Vector2(110, HEIGHT - 120)
+        self.overlay: pygame.Surface | None = None
 
-    def finger_down(self, finger_id: int, position: tuple[int, int]) -> str | None:
+    def finger_down(
+        self,
+        finger_id: int,
+        position: tuple[int, int],
+        *,
+        game_over: bool = False,
+    ) -> str | None:
         point = pygame.Vector2(position)
+        if game_over and RESTART_BUTTON.collidepoint(point):
+            return "restart"
         if DASH_BUTTON.collidepoint(point):
             return "dash"
         if INVENTORY_BUTTON.collidepoint(point):
@@ -74,8 +106,24 @@ class MobileControls:
         position = self.fingers[self.aim_finger][1]
         return round(position.x), round(position.y)
 
-    def draw(self, surface: pygame.Surface, font: pygame.font.Font) -> None:
-        overlay = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+    def draw(
+        self,
+        surface: pygame.Surface,
+        font: pygame.font.Font,
+        *,
+        game_over: bool = False,
+    ) -> None:
+        if game_over:
+            pygame.draw.rect(surface, (35, 48, 65), RESTART_BUTTON, border_radius=10)
+            pygame.draw.rect(surface, (108, 225, 203), RESTART_BUTTON, 2, border_radius=10)
+            text = cached_text(font, "TAP TO RESTART", (229, 236, 245))
+            surface.blit(text, text.get_rect(center=RESTART_BUTTON.center))
+            return
+
+        if self.overlay is None or self.overlay.get_size() != surface.get_size():
+            self.overlay = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+        overlay = self.overlay
+        overlay.fill((0, 0, 0, 0))
         move_origin = self.move_origin if self.move_finger is not None else (110, HEIGHT - 120)
         pygame.draw.circle(overlay, (176, 205, 222, 48), move_origin, 58, 3)
         thumb = move_origin
@@ -93,8 +141,8 @@ class MobileControls:
         ):
             pygame.draw.rect(overlay, (35, 48, 65, 210), rect, border_radius=10)
             pygame.draw.rect(overlay, (108, 225, 203, 220), rect, 2, border_radius=10)
-            text = font.render(label, True, (229, 236, 245))
+            text = cached_text(font, label, (229, 236, 245))
             overlay.blit(text, text.get_rect(center=rect.center))
-        fire_label = font.render("AIM + FIRE", True, (229, 236, 245))
+        fire_label = cached_text(font, "AIM + FIRE", (229, 236, 245))
         overlay.blit(fire_label, fire_label.get_rect(center=aim_center))
         surface.blit(overlay, (0, 0))

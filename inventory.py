@@ -151,7 +151,19 @@ class Inventory:
         stack = self.selected
         if stack is None or stack.definition.category not in self.equipped:
             return False
+        if self.equipped[stack.definition.category] == self.selected_index:
+            return self.unequip_selected(player)
         self.equipped[stack.definition.category] = self.selected_index
+        self.apply_loadout(player)
+        return True
+
+    def unequip_selected(self, player: Player) -> bool:
+        stack = self.selected
+        if stack is None or stack.definition.category not in self.equipped:
+            return False
+        if self.equipped[stack.definition.category] != self.selected_index:
+            return False
+        self.equipped[stack.definition.category] = None
         self.apply_loadout(player)
         return True
 

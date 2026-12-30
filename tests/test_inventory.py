@@ -39,6 +39,13 @@ class InventoryTests(unittest.TestCase):
             Player.DASH_COOLDOWN - 0.18,
         )
 
+    def test_equipping_an_equipped_item_toggles_it_off(self) -> None:
+        self.inventory.add("funk_jacket")
+        self.assertTrue(self.inventory.equip_selected(self.player))
+        self.assertTrue(self.inventory.equip_selected(self.player))
+        self.assertFalse(self.inventory.is_equipped(0))
+        self.assertEqual(self.player.max_health, Player.MAX_HEALTH)
+
     def test_medkit_heals_and_is_not_consumed_at_full_health(self) -> None:
         self.inventory.add("medkit", 2)
         self.assertFalse(self.inventory.use_selected(self.player))
