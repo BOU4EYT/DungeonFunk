@@ -18,6 +18,8 @@ python main.py
 - **Hold left mouse button**: fire
 - **Left Shift**: dash in the movement direction, or toward the aim direction
   when standing still. The dash briefly prevents damage and has a short cooldown.
+- **Touch (Android)**: drag the left control to move, drag on the right half to
+  aim and fire, and use the on-screen Dash, Bag, and Pause buttons.
 - **Tab**: open the paused 4x4 inventory
 - **Esc**: pause, or return to the previous screen
 - **R**: restart after health reaches zero
@@ -39,3 +41,24 @@ weapon, **2** spawns gear, **3** spawns a medkit, **4** spawns a target at the
 mouse, **H** restores health, and **F1** toggles the tool hint panel.
 
 Run the tests with `python -m unittest discover -s tests`.
+
+## Android testing
+
+Install Python 3.11, Buildozer and its Android prerequisites once, then build a
+debug APK:
+
+```bash
+sudo apt-get install -y autoconf automake build-essential ccache cmake git \
+  libffi-dev libltdl-dev libncurses-dev libssl-dev libtinfo6 libtool \
+  openjdk-17-jdk pkg-config zlib1g-dev
+python3.11 -m pip install --user --break-system-packages \
+  buildozer==1.5.0 Cython==0.29.36
+export PATH="$HOME/.local/bin:$PATH"
+./scripts/build-apk.sh
+```
+
+The first build downloads and configures the Android SDK/NDK and takes longer;
+subsequent local builds reuse `.buildozer/`. The APK is written to `bin/`.
+The **Android APK** GitHub Actions workflow also builds on pushes affecting the
+game/build configuration and supports manual runs; its APK is available as a
+workflow artifact.
