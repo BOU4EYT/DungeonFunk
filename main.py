@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-import sys
+import os
 import random
+import sys
 from dataclasses import dataclass
 
 import pygame
 
 from inventory import Inventory, ItemCategory
+from mobile_controls import MobileControls
 from player import Bullet, Player
 
 
@@ -427,13 +429,19 @@ def draw_menu(
             "Shift  -  Dash",
             "Tab  -  Inventory",
             "Esc  -  Pause / return",
+            "Touch: left side move, right side aim + fire",
         )
         for index, line in enumerate(lines):
             rendered = small_font.render(line, True, TEXT)
-            surface.blit(rendered, rendered.get_rect(center=(WIDTH // 2, 230 + index * 34)))
+            surface.blit(rendered, rendered.get_rect(center=(WIDTH // 2, 220 + index * 32)))
+        back_button = pygame.Rect(WIDTH // 2 - 132, 500, 264, 44)
+        pygame.draw.rect(surface, (30, 39, 55), back_button, border_radius=8)
+        pygame.draw.rect(surface, ACCENT, back_button, 2, border_radius=8)
+        back_text = small_font.render("Back", True, TEXT)
+        surface.blit(back_text, back_text.get_rect(center=back_button.center))
         hint = small_font.render("Press Esc or Enter to return", True, MUTED)
-        surface.blit(hint, hint.get_rect(center=(WIDTH // 2, 480)))
-        return []
+        surface.blit(hint, hint.get_rect(center=(WIDTH // 2, 565)))
+        return [back_button]
 
     if screen_mode == "title":
         title = pygame.font.Font(None, 76).render("DUNGEONFUNK", True, ACCENT)
@@ -480,6 +488,7 @@ def draw_inventory(
     font: pygame.font.Font,
     small_font: pygame.font.Font,
     session: GameSession,
+    mobile: bool = False,
 ) -> list[pygame.Rect]:
     shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     shade.fill((9, 12, 21, 225))
@@ -579,13 +588,30 @@ def draw_inventory(
     )
     surface.blit(gear_text, (panel.x + 22, panel.bottom - 37))
 
-    hints = small_font.render(
-        "Arrows select   Enter equip   Space use   X drop   Tab/Esc back",
-        True,
-        MUTED,
-    )
-    surface.blit(hints, (38, HEIGHT - 31))
+    if mobile:
+        for action, rect in inventory_action_rects().items():
+            pygame.draw.rect(surface, (30, 43, 58), rect, border_radius=7)
+            pygame.draw.rect(surface, (108, 225, 203), rect, 2, border_radius=7)
+            text = small_font.render(action.upper(), True, TEXT)
+            surface.blit(text, text.get_rect(center=rect.center))
+    else:
+        hints = small_font.render(
+            "Arrows select   Enter equip   Space use   X drop   Tab/Esc back",
+            True,
+            MUTED,
+        )
+        surface.blit(hints, (38, HEIGHT - 31))
     return cell_rects
+
+
+def inventory_action_rects() -> dict[str, pygame.Rect]:
+    button_width = 142
+    gap = 10
+    start_x = (WIDTH - (4 * button_width + 3 * gap)) // 2
+    return {
+        action: pygame.Rect(start_x + index * (button_width + gap), HEIGHT - 74, button_width, 42)
+        for index, action in enumerate(("equip", "use", "drop", "back"))
+    }
 
 
 def draw_dev_tools(
@@ -609,7 +635,9 @@ def draw_dev_tools(
 def main() -> None:
     pygame.init()
     pygame.display.set_caption("DungeonFunk")
-    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    mobile = sys.platform == "android" or "ANDROID_ARGUMENT" in os.environ
+    display_flags = pygame.FULLSCREEN if mobile else 0
+    screen = pygame.display.set_mode((WIDTH, HEIGHT), display_flags)
     clock = pygame.time.Clock()
     font = pygame.font.Font(None, 30)
     small_font = pygame.font.Font(None, 22)
@@ -626,11 +654,14 @@ def main() -> None:
     dev_message_timer = 0.0
     buttons: list[pygame.Rect] = []
     inventory_rects: list[pygame.Rect] = []
+    touch_controls = MobileControls()
     running = True
 
     while running:
         dt = min(clock.tick(FPS) / 1000.0, 0.05)
         for event in pygame.event.get():
+            if event.type == pygame.MOUSEBUTTONDOWN and getattr(event, "touch", False):
+                continue
             if event.type == pygame.QUIT:
                 running = False
             elif event.type == pygame.KEYDOWN and screen_mode == "title":
@@ -687,6 +718,9 @@ def main() -> None:
                             else:
                                 running = False
                         break
+            elif event.type == pygame.MOUSEBUTTONDOWN and screen_mode == "controls":
+                if buttons and buttons[0].collidepoint(event.pos):
+                    screen_mode = "title"
             elif event.type == pygame.KEYDOWN and screen_mode == "pause":
                 options_count = 4
                 if event.key in (pygame.K_UP, pygame.K_w):
@@ -728,6 +762,17 @@ def main() -> None:
                 elif event.key == pygame.K_x:
                     session.inventory.drop_selected(session.player)
             elif event.type == pygame.MOUSEBUTTONDOWN and screen_mode == "inventory":
+                for action, rect in inventory_action_rects().items():
+                    if rect.collidepoint(event.pos):
+                        if action == "equip":
+                            session.inventory.equip_selected(session.player)
+                        elif action == "use":
+                            session.inventory.use_selected(session.player)
+                        elif action == "drop":
+                            session.inventory.drop_selected(session.player)
+                        else:
+                            screen_mode = inventory_return
+                        break
                 for index, rect in enumerate(inventory_rects):
                     if rect.collidepoint(event.pos):
                         session.inventory.select(index)
@@ -735,6 +780,32 @@ def main() -> None:
                             if not session.inventory.equip_selected(session.player):
                                 session.inventory.use_selected(session.player)
                         break
+            elif event.type == pygame.FINGERDOWN:
+                point = (round(event.x * WIDTH), round(event.y * HEIGHT))
+                if screen_mode in ("playing", "devroom"):
+                    action = touch_controls.finger_down(event.finger_id, point)
+                    if action == "dash":
+                        direction = movement_input(pygame.key.get_pressed())
+                        session.player.try_dash(direction + touch_controls.movement())
+                    elif action == "inventory":
+                        inventory_return = screen_mode
+                        screen_mode = "inventory"
+                    elif action == "pause":
+                        pause_return = screen_mode
+                        screen_mode = "pause"
+                        menu_selection = 0
+                else:
+                    pygame.event.post(
+                        pygame.event.Event(
+                            pygame.MOUSEBUTTONDOWN,
+                            {"pos": point, "button": 1},
+                        )
+                    )
+            elif event.type == pygame.FINGERMOTION:
+                point = (round(event.x * WIDTH), round(event.y * HEIGHT))
+                touch_controls.finger_motion(event.finger_id, point)
+            elif event.type == pygame.FINGERUP:
+                touch_controls.finger_up(event.finger_id)
             elif event.type == pygame.KEYDOWN and screen_mode in ("playing", "devroom"):
                 if event.key == pygame.K_ESCAPE:
                     pause_return = screen_mode
@@ -744,7 +815,8 @@ def main() -> None:
                     inventory_return = screen_mode
                     screen_mode = "inventory"
                 elif event.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
-                    session.player.try_dash(movement_input(pygame.key.get_pressed()))
+                    direction = movement_input(pygame.key.get_pressed())
+                    session.player.try_dash(direction + touch_controls.movement())
                 elif event.key == pygame.K_r and not session.player.alive:
                     session = GameSession()
                 elif screen_mode == "devroom":
@@ -785,8 +857,10 @@ def main() -> None:
 
         keys = pygame.key.get_pressed()
         if screen_mode in ("playing", "devroom"):
+            move_direction = movement_input(keys) + touch_controls.movement()
+            aim_position = touch_controls.aim_position() or pygame.mouse.get_pos()
             session.player.update(
-                dt, movement_input(keys), pygame.mouse.get_pos(), arena
+                dt, move_direction, aim_position, arena
             )
             session.combo_timer = max(0.0, session.combo_timer - dt)
             if session.combo_timer == 0:
@@ -800,8 +874,10 @@ def main() -> None:
                 text for text in session.floating_texts if text.lifetime > 0
             ]
             session.update_waves(dt)
-            if pygame.mouse.get_pressed()[0] and session.player.alive:
-                bullet = session.player.try_shoot(pygame.mouse.get_pos())
+            if (
+                pygame.mouse.get_pressed()[0] or touch_controls.firing
+            ) and session.player.alive:
+                bullet = session.player.try_shoot(aim_position)
                 if bullet is not None:
                     session.bullets.append(bullet)
             for bullet in session.bullets:
@@ -871,12 +947,16 @@ def main() -> None:
                 screen, font, small_font, screen_mode, menu_selection, dev_unlocked, code_buffer
             )
         elif screen_mode == "inventory":
-            inventory_rects = draw_inventory(screen, font, small_font, session)
+            inventory_rects = draw_inventory(
+                screen, font, small_font, session, mobile=mobile
+            )
         elif screen_mode == "devroom":
             if dev_message_timer > 0:
                 dev_message_timer = max(0.0, dev_message_timer - dt)
             if dev_tools_visible:
                 draw_dev_tools(screen, small_font, dev_message if dev_message_timer else "Ready.")
+        if mobile and screen_mode in ("playing", "devroom"):
+            touch_controls.draw(screen, small_font)
         pygame.display.flip()
 
     pygame.quit()

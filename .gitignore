@@ -1,3 +1,7 @@
 .venv/
 __pycache__/
 *.py[cod]
+.buildozer/
+.buildozer-toolchain/
+.android-venv/
+bin/

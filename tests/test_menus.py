@@ -58,6 +58,20 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(len(locked_buttons), 3)
         self.assertEqual(len(unlocked_buttons), 4)
 
+    def test_controls_screen_has_a_touchable_back_button(self) -> None:
+        buttons = draw_menu(
+            self.surface,
+            self.font,
+            self.small_font,
+            "controls",
+            0,
+            False,
+            "",
+        )
+
+        self.assertEqual(len(buttons), 1)
+        self.assertTrue(buttons[0].collidepoint(WIDTH // 2, 520))
+
     def test_inventory_screen_draws_full_grid(self) -> None:
         session = GameSession()
         rects = draw_inventory(self.surface, self.font, self.small_font, session)
